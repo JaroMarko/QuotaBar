@@ -411,6 +411,32 @@ do {
     }
 } catch { runner.check(false, "Gemini JSON fixture: \(error)") }
 
+runner.check(UpdateChecker.isVersion("v1.7.4", newerThan: "1.7.3")
+             && UpdateChecker.isVersion("1.7.10", newerThan: "1.7.3")
+             && UpdateChecker.isVersion("1.8", newerThan: "1.7.9")
+             && !UpdateChecker.isVersion("1.7.3", newerThan: "1.7.3")
+             && !UpdateChecker.isVersion("1.7.2", newerThan: "1.7.3")
+             && !UpdateChecker.isVersion("development", newerThan: "1.7.3"),
+             "UpdateChecker compares semantic versions cleanly")
+
+do {
+    let releaseJSON = Data(#"{"tag_name":"v1.7.4","html_url":"https://github.com/JaroMarko/QuotaBar/releases/tag/v1.7.4","draft":false,"prerelease":false}"#.utf8)
+    let update = try UpdateChecker.parseRelease(releaseJSON, currentVersion: "1.7.3")
+    runner.check(update?.version == "1.7.4" && update?.brewCommand == "brew update && brew upgrade --cask quotabar",
+                 "UpdateChecker detects newer GitHub release")
+    let sameVersion = try UpdateChecker.parseRelease(releaseJSON, currentVersion: "1.7.4")
+    runner.check(sameVersion == nil,
+                 "UpdateChecker returns nil when already up to date")
+    let prereleaseJSON = Data(#"{"tag_name":"v1.8.0","html_url":"https://github.com/JaroMarko/QuotaBar/releases/tag/v1.8.0","draft":false,"prerelease":true}"#.utf8)
+    let prerelease = try UpdateChecker.parseRelease(prereleaseJSON, currentVersion: "1.7.3")
+    runner.check(prerelease == nil,
+                 "UpdateChecker ignores prereleases")
+    let untrustedJSON = Data(#"{"tag_name":"v1.7.4","html_url":"https://evil.example/QuotaBar","draft":false,"prerelease":false}"#.utf8)
+    runner.checkThrows("UpdateChecker rejects non-repo release URLs") {
+        _ = try UpdateChecker.parseRelease(untrustedJSON, currentVersion: "1.7.3")
+    }
+} catch { runner.check(false, "UpdateChecker fixture: \(error)") }
+
 print("\nQuotaBar checks: \(runner.passed) passed, \(runner.failed) failed")
 if runner.failed > 0 { exit(1) }
 

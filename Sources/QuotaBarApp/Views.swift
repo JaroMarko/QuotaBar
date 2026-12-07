@@ -5,9 +5,11 @@ import SwiftUI
 
 struct QuotaBarMenuView: View {
     @ObservedObject var store: UsageStore
+    @ObservedObject private var updates = UpdateService.shared
     var refreshOnAppear = true
     @State private var showingAbout = false
     @State private var confirmingClearHistory = false
+    @State private var copiedBrewCommand = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -22,6 +24,9 @@ struct QuotaBarMenuView: View {
                 if !store.networkAvailable { Text("Offline · posledné meranie").font(.caption).foregroundStyle(.secondary) }
                 if let error = store.historyError {
                     Text(error).font(.caption2).foregroundStyle(.orange)
+                }
+                if let update = updates.visibleUpdate {
+                    updateBanner(update)
                 }
                 Divider()
                 footer
@@ -79,6 +84,48 @@ struct QuotaBarMenuView: View {
         if store.orderedStates.allSatisfy(\.isInactive) { return "Sledovanie je pozastavené" }
         guard let date = store.lastRefreshAt else { return "Čaká sa na prvé meranie" }
         return "Posledná kontrola \(date.formatted(date: .omitted, time: .shortened))"
+    }
+
+    private func updateBanner(_ update: ReleaseUpdate) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.down.circle.fill")
+                .foregroundStyle(.indigo)
+            Text("Nová verzia \(update.version)")
+                .font(.caption.weight(.medium))
+            Spacer(minLength: 4)
+            Button(copiedBrewCommand ? "Skopírované" : "Skopírovať brew") {
+                updates.copyBrewCommand(update)
+                copiedBrewCommand = true
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    copiedBrewCommand = false
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .help(update.brewCommand)
+            Button {
+                NSWorkspace.shared.open(update.url)
+            } label: {
+                Image(systemName: "arrow.up.right.square")
+            }
+            .buttonStyle(.borderless)
+            .help("Otvoriť GitHub Release")
+            .accessibilityLabel("Otvoriť GitHub Release")
+            Button {
+                updates.dismiss(update.version)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2)
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .help("Skryť upozornenie")
+            .accessibilityLabel("Skryť upozornenie na aktualizáciu")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -360,9 +407,11 @@ struct UsageWindowDetailRow: View {
 
 struct SettingsView: View {
     @ObservedObject var preferences: AppPreferences
+    @ObservedObject private var updates = UpdateService.shared
     let setMonitoring: (ProviderKind, Bool) -> Void
     @State private var sendingTest = false
     @State private var testMessage: String?
+    @State private var copiedBrewCommand = false
 
     var body: some View {
         Form {
@@ -410,6 +459,40 @@ struct SettingsView: View {
                 if let testMessage {
                     Text(testMessage).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Section("Aktualizácie") {
+                HStack {
+                    Text("Aktuálna verzia: \(updates.currentVersion)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(updates.isChecking ? "Kontrolujem…" : "Skontrolovať aktualizácie") {
+                        Task { await updates.checkNow(userInitiated: true) }
+                    }
+                    .disabled(updates.isChecking)
+                }
+                if let update = updates.availableUpdate {
+                    HStack(spacing: 8) {
+                        Text("Dostupná verzia \(update.version)")
+                            .font(.caption.weight(.medium))
+                        Spacer()
+                        Button(copiedBrewCommand ? "Skopírované" : "Skopírovať brew príkaz") {
+                            updates.copyBrewCommand(update)
+                            copiedBrewCommand = true
+                            Task {
+                                try? await Task.sleep(for: .seconds(2))
+                                copiedBrewCommand = false
+                            }
+                        }
+                        .controlSize(.small)
+                        Button("GitHub") { NSWorkspace.shared.open(update.url) }
+                            .controlSize(.small)
+                    }
+                } else if let status = updates.statusMessage {
+                    Text(status)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             Section("Privacy") {

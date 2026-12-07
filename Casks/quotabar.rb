@@ -1,6 +1,6 @@
 cask "quotabar" do
-  version "1.7.3"
-  sha256 "270ae9074df0a6a5ab2e729d3b02eac20b46f9701cea7f3cc0c248a611c553e8"
+  version "1.8.0"
+  sha256 "53f57a66af418faca69f4ccd990785fcee44fb8fc3ef0eb369d5a828d11bbfe6"
 
   url "https://github.com/JaroMarko/QuotaBar/releases/download/v#{version}/QuotaBar-#{version}-arm64.zip"
   name "QuotaBar"
@@ -8,7 +8,7 @@ cask "quotabar" do
   homepage "https://github.com/JaroMarko/QuotaBar"
 
   depends_on arch: :arm64
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "QuotaBar.app"
 end

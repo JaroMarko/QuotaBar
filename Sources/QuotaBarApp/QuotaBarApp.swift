@@ -60,6 +60,7 @@ final class QuotaBarDelegate: NSObject, NSApplicationDelegate, UNUserNotificatio
             Task { @MainActor in self?.updateIcon() }
         }
         store.start()
+        UpdateService.shared.start()
         if let index = args.firstIndex(of: "--smoke-report"), args.count > index + 1 {
             Task { await SmokeChecks.writeLiveReport(path: args[index + 1]) }
         }
