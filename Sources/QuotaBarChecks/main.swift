@@ -356,6 +356,61 @@ do {
     }
 } catch { runner.check(false, "Gemini fixture: \(error)") }
 
+let geminiJSONFixture = """
+{
+  "status": "SUCCESS",
+  "command": {
+    "name": "usage",
+    "data": {
+      "groups": [
+        {
+          "name": "Gemini Models",
+          "buckets": [
+            {
+              "id": "gemini-weekly",
+              "name": "Weekly Limit Remaining",
+              "window": "weekly",
+              "remaining_fraction": 0.9425,
+              "reset_time": "2026-12-13T18:52:34Z"
+            },
+            {
+              "id": "gemini-5h",
+              "name": "Five Hour Limit Remaining",
+              "window": "5h",
+              "remaining_fraction": 1.0,
+              "reset_time": "1970-01-01T00:00:00Z"
+            }
+          ]
+        },
+        {
+          "name": "Claude and GPT models",
+          "buckets": [
+            {
+              "id": "3p-weekly",
+              "name": "Weekly Limit Remaining",
+              "window": "weekly",
+              "remaining_fraction": 0.5,
+              "reset_time": "2026-12-08T22:10:53Z"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
+"""
+do {
+    let now = Date(timeIntervalSince1970: 6000)
+    let result = try GeminiAntigravityUsageProvider.parse(geminiJSONFixture, now: now)
+    runner.check(result.windows.count == 2 && abs(result.windows[0].remainingPercent - 94.25) < 0.001 && result.windows[1].remainingPercent == 100,
+                 "Gemini JSON parses remaining fractions and excludes partner groups")
+    runner.check(result.meterWindow == result.windows[1] && result.windows[0].resetsAt != nil && result.windows[1].resetsAt == nil,
+                 "Gemini JSON selects five-hour ring and treats epoch zero reset as absent")
+    runner.checkThrows("Gemini JSON rejects out-of-range fraction") {
+        _ = try GeminiAntigravityUsageProvider.parse(geminiJSONFixture.replacingOccurrences(of: "0.9425", with: "1.5"))
+    }
+} catch { runner.check(false, "Gemini JSON fixture: \(error)") }
+
 print("\nQuotaBar checks: \(runner.passed) passed, \(runner.failed) failed")
 if runner.failed > 0 { exit(1) }
 
