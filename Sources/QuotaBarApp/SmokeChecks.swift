@@ -112,6 +112,11 @@ enum SmokeChecks {
         guard preferences.showsCenterMark, preferences.menuBarMode == .concentric else { return false }
         preferences.showsCenterMark = false
         guard !AppPreferences(defaults: defaults).showsCenterMark else { return false }
+        guard preferences.codexMeterPeriod == .sevenDays, !preferences.showsRemainingQuota else { return false }
+        preferences.showsRemainingQuota = true
+        guard AppPreferences(defaults: defaults).showsRemainingQuota else { return false }
+        preferences.codexMeterPeriod = .fiveHours
+        guard AppPreferences(defaults: defaults).codexMeterPeriod == .fiveHours else { return false }
         for mode in MenuBarMode.allCases {
             preferences.menuBarMode = mode
             guard AppPreferences(defaults: defaults).menuBarMode == mode,
@@ -132,12 +137,36 @@ enum SmokeChecks {
                     errorMessage: nil, isRefreshing: false, isStale: false)
             }
         }
-        func pixels(_ mode: MenuBarMode, _ states: [ProviderDisplayState], appearance: NSAppearance.Name = .aqua, showsCenterMark: Bool = true) -> Data? {
-            guard let tiff = MenuBarIcon.image(states: states, mode: mode, showsCenterMark: showsCenterMark, now: now, appearance: NSAppearance(named: appearance)).tiffRepresentation,
+        func pixels(_ mode: MenuBarMode, _ states: [ProviderDisplayState], appearance: NSAppearance.Name = .aqua,
+                    showsCenterMark: Bool = true, codexPeriod: CodexMeterPeriod = .sevenDays,
+                    showsRemaining: Bool = false) -> Data? {
+            guard let tiff = MenuBarIcon.image(states: states, mode: mode, showsCenterMark: showsCenterMark,
+                now: now, appearance: NSAppearance(named: appearance), codexPeriod: codexPeriod,
+                showsRemaining: showsRemaining).tiffRepresentation,
                   let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
             return bitmap.representation(using: .png, properties: [:])
         }
         let first = states(20, 30), second = states(20, 80)
+        var bothPeriods = first
+        if let index = bothPeriods.firstIndex(where: { $0.provider == .codex }),
+           let weekly = bothPeriods[index].snapshot {
+            let short = UsageWindow(id: "short", name: "5-hour session", usedPercent: 80,
+                                    resetsAt: now.addingTimeInterval(3600), durationMinutes: 300)
+            bothPeriods[index].snapshot = UsageSnapshot(provider: .codex, plan: nil,
+                windows: weekly.windows + [short], fetchedAt: now)
+        } else { return false }
+        for mode in [MenuBarMode.concentric, .columns, .semicircles, .codex] {
+            guard let weekly = pixels(mode, first), let short = pixels(mode, second),
+                  weekly != short, weekly == pixels(mode, bothPeriods),
+                  short == pixels(mode, bothPeriods, codexPeriod: .fiveHours) else { return false }
+        }
+        for mode in [MenuBarMode.concentric, .columns, .semicircles, .codex, .claude, .gemini] {
+            guard let remaining = pixels(mode, first, showsRemaining: true),
+                  remaining == pixels(mode, states(80, 70, 40)),
+                  remaining != pixels(mode, first) else { return false }
+        }
+        guard pixels(.codex, bothPeriods, codexPeriod: .fiveHours, showsRemaining: true)
+            == pixels(.codex, states(20, 20)) else { return false }
         for mode in MenuBarMode.allCases {
             guard let shown = pixels(mode, first), let hidden = pixels(mode, first, showsCenterMark: false),
                   (shown != hidden) == mode.hasCenterMark else { return false }

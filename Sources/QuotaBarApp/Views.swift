@@ -300,6 +300,7 @@ private struct QuotaSummaryRow: View {
 struct ProviderDetailsView: View {
     let state: ProviderDisplayState
     let history: UsageHistory
+    let codexPeriod: CodexMeterPeriod
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { _ in
@@ -320,7 +321,7 @@ struct ProviderDetailsView: View {
                             }
                         }.font(.caption).foregroundStyle(.secondary)
                         ForEach(snapshot.windows) { window in
-                            UsageWindowDetailRow(window: window, isStale: state.hasStaleData(), allowsForecast: state.provider != .claude, isMeterWindow: window.id == snapshot.meterWindow?.id, samples: history.series(for: snapshot, window: window))
+                            UsageWindowDetailRow(window: window, isStale: state.hasStaleData(), allowsForecast: state.provider != .claude, isMeterWindow: window.id == snapshot.meterWindow(codexPeriod: codexPeriod)?.id, samples: history.series(for: snapshot, window: window))
                             Divider()
                         }
                     } else if !state.isInactive {
@@ -430,7 +431,21 @@ struct SettingsView: View {
                 if preferences.effectiveMode.hasCenterMark {
                     Toggle("Zobraziť Q v strede kruhov", isOn: $preferences.showsCenterMark)
                 }
-                Text(preferences.effectiveMode.explanation(for: preferences.enabledProviders)).font(.caption).foregroundStyle(.secondary)
+                if preferences.effectiveMode != .iconOnly {
+                    Toggle("Zobrazovať zostávajúcu kvótu", isOn: $preferences.showsRemainingQuota)
+                }
+                if preferences.enabledProviders.contains(.codex) {
+                    Picker("Limit Codexu", selection: $preferences.codexMeterPeriod) {
+                        ForEach(CodexMeterPeriod.allCases, id: \.self) { period in
+                            Text(period.title).tag(period)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                Text(preferences.effectiveMode.explanation(
+                    for: preferences.enabledProviders, codexPeriod: preferences.codexMeterPeriod,
+                    showsRemaining: preferences.showsRemainingQuota
+                )).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Section("General") {
