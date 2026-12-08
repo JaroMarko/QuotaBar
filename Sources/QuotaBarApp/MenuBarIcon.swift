@@ -11,7 +11,7 @@ enum MenuBarIcon {
     static var hasOpenAIArtwork: Bool { openAI != nil }
     static var hasClaudeArtwork: Bool { claude != nil }
 
-    static func image(states: [ProviderDisplayState], mode: MenuBarMode = .concentric, showsCenterMark: Bool = true, now: Date = Date(), appearance: NSAppearance? = nil) -> NSImage {
+    static func image(states: [ProviderDisplayState], mode: MenuBarMode = .concentric, showsCenterMark: Bool = true, now: Date = Date(), appearance: NSAppearance? = nil, codexPeriod: CodexMeterPeriod = .sevenDays, showsRemaining: Bool = false) -> NSImage {
         let visible = mode.providers(for: Set(states.map(\.provider)))
         let combined = mode.providers.count > 1
         let allOff = visible.allSatisfy { provider in states.first(where: { $0.provider == provider })?.isInactive == true }
@@ -21,7 +21,11 @@ enum MenuBarIcon {
         let dark = (appearance ?? NSApplication.shared.effectiveAppearance).bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let ink = coloured && dark ? NSColor.white : NSColor.black
         let image = NSImage(size: size, flipped: false) { _ in
-            let values = Dictionary(uniqueKeysWithValues: states.map { ($0.provider, $0.meterValue(at: now)) })
+            let values = Dictionary(uniqueKeysWithValues: states.map { state in
+                let value = state.meterValue(at: now, codexPeriod: codexPeriod)
+                    .map { showsRemaining ? 100 - $0 : $0 }
+                return (state.provider, value)
+            })
             func ring(_ provider: ProviderKind, radius: CGFloat, start: CGFloat = 90,
                       span: CGFloat = 360, clockwise: Bool = true) {
                 guard states.first(where: { $0.provider == provider })?.isInactive != true else { return }
@@ -50,7 +54,7 @@ enum MenuBarIcon {
                     guard states.first(where: { $0.provider == provider })?.isInactive != true else { continue }
                     let bounds = NSRect(x: 2 + CGFloat(index) * (width + 1), y: 3, width: width, height: 18)
                     let track = NSBezierPath(roundedRect: bounds, xRadius: 1.5, yRadius: 1.5)
-                    guard let used = values[provider] ?? nil else {
+                    guard let value = values[provider] ?? nil else {
                         ink.withAlphaComponent(0.55).setStroke()
                         track.lineWidth = 0.8
                         track.setLineDash([1.5, 1.5], count: 2, phase: 0)
@@ -59,7 +63,7 @@ enum MenuBarIcon {
                     }
                     ink.withAlphaComponent(0.18).setFill()
                     track.fill()
-                    let height = bounds.height * used / 100
+                    let height = bounds.height * value / 100
                     NSGraphicsContext.saveGraphicsState()
                     track.addClip()
                     providerColour(provider, dark: dark).setFill()

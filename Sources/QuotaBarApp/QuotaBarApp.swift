@@ -74,14 +74,24 @@ final class QuotaBarDelegate: NSObject, NSApplicationDelegate, UNUserNotificatio
     }
 
     private func updateIcon() {
-        let states = UsageStore.shared.orderedStates
-        statusItem?.button?.image = MenuBarIcon.image(states: states, mode: UsageStore.shared.preferences.effectiveMode, showsCenterMark: UsageStore.shared.preferences.showsCenterMark, appearance: statusItem?.button?.effectiveAppearance)
-        let preferences = UsageStore.shared.preferences
+        let store = UsageStore.shared
+        let states = store.orderedStates
+        let preferences = store.preferences
+        let codexPeriod = preferences.codexMeterPeriod
+        let showsRemaining = preferences.showsRemainingQuota
+        statusItem?.button?.image = MenuBarIcon.image(states: states, mode: preferences.effectiveMode,
+            showsCenterMark: preferences.showsCenterMark, appearance: statusItem?.button?.effectiveAppearance,
+            codexPeriod: codexPeriod, showsRemaining: showsRemaining)
         for (kind, window) in detailWindows where !preferences.enabledProviders.contains(kind) && window.isVisible { window.close() }
-        let explanation = preferences.effectiveMode.explanation(for: preferences.enabledProviders)
+        let explanation = preferences.effectiveMode.explanation(for: preferences.enabledProviders,
+            codexPeriod: codexPeriod, showsRemaining: showsRemaining)
         statusItem?.button?.toolTip = explanation + "\n" + states.map { state in
             if state.isInactive { return "\(state.provider.displayName): Vypnutá" }
-            let detail = state.meterValue().map { "\(state.snapshot?.meterWindow?.name ?? "Quota"): \(UsageFormatting.percent($0)) used" } ?? "current usage unavailable"
+            let detail = state.meterValue(codexPeriod: codexPeriod).map { used in
+                let name = state.snapshot?.meterWindow(codexPeriod: codexPeriod)?.name ?? "Kvóta"
+                let percent = UsageFormatting.percent(showsRemaining ? 100 - used : used)
+                return showsRemaining ? "\(name): zostáva \(percent)" : "\(name): využité \(percent)"
+            } ?? "current usage unavailable"
             let observed = state.snapshot.map { snapshot in
                 state.hasStaleData() ? " · last observed " + DateFormatter.localizedString(from: snapshot.fetchedAt, dateStyle: .short, timeStyle: .short) : ""
             } ?? ""
@@ -126,7 +136,7 @@ final class QuotaBarDelegate: NSObject, NSApplicationDelegate, UNUserNotificatio
             window.minSize = NSSize(width: 410, height: 360)
             window.title = "\(provider.displayName) usage details"
             window.isReleasedWhenClosed = false
-            window.contentViewController = NSHostingController(rootView: LiveProviderDetails(store: UsageStore.shared, provider: provider))
+            window.contentViewController = NSHostingController(rootView: LiveProviderDetails(store: UsageStore.shared, preferences: UsageStore.shared.preferences, provider: provider))
             window.center()
             detailWindows[provider] = window
         }
@@ -169,11 +179,12 @@ enum StatusInteraction {
 
 private struct LiveProviderDetails: View {
     @ObservedObject var store: UsageStore
+    @ObservedObject var preferences: AppPreferences
     let provider: ProviderKind
 
     var body: some View {
         if let state = store.states[provider] {
-            ProviderDetailsView(state: state, history: store.history)
+            ProviderDetailsView(state: state, history: store.history, codexPeriod: preferences.codexMeterPeriod)
         }
     }
 }

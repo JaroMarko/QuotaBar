@@ -48,6 +48,17 @@ public struct UsageWindow: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+public enum CodexMeterPeriod: String, CaseIterable, Sendable {
+    case fiveHours, sevenDays
+
+    public var durationMinutes: Int {
+        switch self {
+        case .fiveHours: 300
+        case .sevenDays: 10_080
+        }
+    }
+}
+
 public struct UsageSnapshot: Codable, Equatable, Sendable {
     public let provider: ProviderKind
     public let plan: String?
@@ -78,12 +89,14 @@ public struct UsageSnapshot: Codable, Equatable, Sendable {
     }
 
     /// Each ring tracks a fixed period, independent of other windows' utilization.
-    public var meterWindow: UsageWindow? {
+    public var meterWindow: UsageWindow? { meterWindow(codexPeriod: .sevenDays) }
+
+    public func meterWindow(codexPeriod: CodexMeterPeriod) -> UsageWindow? {
         windows.first { window in
             guard window.usedPercent.isFinite else { return false }
             switch provider {
             case .claude: return window.id == "claude-five_hour"
-            case .codex: return window.durationMinutes == 10_080
+            case .codex: return window.durationMinutes == codexPeriod.durationMinutes
             case .gemini: return window.durationMinutes == 300
             }
         }
@@ -188,8 +201,8 @@ public struct ProviderDisplayState: Identifiable, Sendable {
             || snapshot.windows.contains { $0.resetsAt.map { $0 <= now } ?? false }
     }
 
-    public func meterValue(at now: Date = Date()) -> Double? {
-        guard !isInactive, let snapshot, let window = snapshot.meterWindow else { return nil }
+    public func meterValue(at now: Date = Date(), codexPeriod: CodexMeterPeriod = .sevenDays) -> Double? {
+        guard !isInactive, let snapshot, let window = snapshot.meterWindow(codexPeriod: codexPeriod) else { return nil }
         if provider == .claude && ClaudeHybridUsageProvider.supports(snapshot) {
             // Idle Code keeps the last observed usage visible until this specific window resets.
             // A missing/invalid bridge or unverified activity must still hide the ring.

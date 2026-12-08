@@ -182,6 +182,17 @@ let measured = UsageSnapshot(provider: .codex, plan: nil, windows: [
 ], fetchedAt: measuredAt, source: "fixture", account: "fixture")
 let fresh = ProviderDisplayState(provider: .codex, snapshot: measured, errorMessage: nil, isRefreshing: false, isStale: false)
 runner.check(fresh.meterValue(at: measuredAt) == 31, "fresh meter uses reported quota")
+let fiveHourWindow = UsageWindow(id: "five-hour", name: "5-hour session", usedPercent: 64,
+                                 resetsAt: measuredAt.addingTimeInterval(600), durationMinutes: 300)
+let bothPeriods = UsageSnapshot(provider: .codex, plan: nil, windows: measured.windows + [fiveHourWindow],
+                                fetchedAt: measuredAt)
+let codexMeter = ProviderDisplayState(provider: .codex, snapshot: bothPeriods, errorMessage: nil,
+                                      isRefreshing: false, isStale: false)
+runner.check(codexMeter.meterValue(at: measuredAt, codexPeriod: .fiveHours) == 64
+    && codexMeter.meterValue(at: measuredAt, codexPeriod: .sevenDays) == 31,
+    "Codex meter follows the selected period")
+runner.check(fresh.meterValue(at: measuredAt, codexPeriod: .fiveHours) == nil,
+             "missing Codex period does not display a different quota")
 runner.check(fresh.meterValue(at: measuredAt.addingTimeInterval(301)) == nil, "elapsed reset does not invent fresh quota")
 let stale = ProviderDisplayState(provider: .codex, snapshot: measured, errorMessage: "Offline", isRefreshing: false, isStale: true)
 runner.check(stale.meterValue(at: measuredAt) == nil && stale.snapshot?.fetchedAt == measuredAt, "stale data keeps original timestamp")

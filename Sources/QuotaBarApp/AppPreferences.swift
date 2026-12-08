@@ -2,6 +2,15 @@ import Foundation
 import QuotaBarCore
 import ServiceManagement
 
+extension CodexMeterPeriod {
+    var title: String {
+        switch self {
+        case .fiveHours: "5 hodín"
+        case .sevenDays: "7 dní"
+        }
+    }
+}
+
 enum MenuBarMode: String, CaseIterable, Identifiable {
     case concentric, columns, semicircles, claude, codex, gemini, iconOnly
     var id: String { rawValue }
@@ -34,23 +43,22 @@ enum MenuBarMode: String, CaseIterable, Identifiable {
         return providers.filter(enabled.contains)
     }
 
-    func explanation(for enabled: Set<ProviderKind>) -> String {
+    func explanation(for enabled: Set<ProviderKind>, codexPeriod: CodexMeterPeriod, showsRemaining: Bool) -> String {
         let names = providers(for: enabled).map {
             switch $0 {
             case .claude: "Claude 5 h"
-            case .codex: "Codex 7 dní"
+            case .codex: "Codex \(codexPeriod.title)"
             case .gemini: "Gemini 5 h"
             }
         }.joined(separator: ", ")
         if enabled.isEmpty { return "Sledovanie je vypnuté." }
+        let quota = showsRemaining ? "Zostávajúca kvóta" : "Využitá kvóta"
         return switch self {
-        case .concentric: "Od vonkajšieho prstenca: \(names)."
-        case .columns: "Zľava: \(names). Farebná časť rastie zhora nadol podľa vyčerpanej kvóty."
-        case .claude: "Využitie päťhodinového okna Claude."
-        case .codex: "Využitie týždenného okna Codexu."
-        case .gemini: "Využitie päťhodinového okna Gemini."
+        case .concentric: "\(quota) od vonkajšieho prstenca: \(names)."
+        case .columns: "\(quota) zľava: \(names)."
+        case .claude, .codex, .gemini: "\(quota): \(names)."
         case .iconOnly: "Kliknutím na ikonu otvoríš prehľad kvót."
-        case .semicircles: "Zobrazené okná: \(names)."
+        case .semicircles: "\(quota): \(names)."
         }
     }
 }
@@ -59,7 +67,9 @@ enum MenuBarMode: String, CaseIterable, Identifiable {
 final class AppPreferences: ObservableObject {
     private enum Key {
         static let showsCenterMark = "showsCenterMark"
+        static let showsRemainingQuota = "showsRemainingQuota"
         static let menuBarMode = "menuBarMode"
+        static let codexMeterPeriod = "codexMeterPeriod"
         static let launchAtLogin = "launchAtLogin"
         static let notification75 = "notification75"
         static let notification90 = "notification90"
@@ -90,6 +100,14 @@ final class AppPreferences: ObservableObject {
         didSet { defaults.set(menuBarMode.rawValue, forKey: Key.menuBarMode) }
     }
 
+    @Published var codexMeterPeriod: CodexMeterPeriod {
+        didSet { defaults.set(codexMeterPeriod.rawValue, forKey: Key.codexMeterPeriod) }
+    }
+
+    @Published var showsRemainingQuota: Bool {
+        didSet { defaults.set(showsRemainingQuota, forKey: Key.showsRemainingQuota) }
+    }
+
     @Published var showsCenterMark: Bool {
         didSet { defaults.set(showsCenterMark, forKey: Key.showsCenterMark) }
     }
@@ -111,8 +129,11 @@ final class AppPreferences: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         enabledProviders = Self.monitoredProviders(in: defaults)
+        showsRemainingQuota = defaults.bool(forKey: Key.showsRemainingQuota)
         showsCenterMark = defaults.object(forKey: Key.showsCenterMark) as? Bool ?? true
         menuBarMode = defaults.string(forKey: Key.menuBarMode).flatMap(MenuBarMode.init(rawValue:)) ?? .concentric
+        codexMeterPeriod = defaults.string(forKey: Key.codexMeterPeriod)
+            .flatMap(CodexMeterPeriod.init(rawValue:)) ?? .sevenDays
         if !defaults.bool(forKey: Key.defaultsRegistered) {
             defaults.set(true, forKey: Key.launchAtLogin)
             defaults.set(true, forKey: Key.notification75)
